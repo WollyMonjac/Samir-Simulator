@@ -1,0 +1,87 @@
+// Spectators: they stand too close, wave, film and clap, run for it when the car comes, and become ragdolls when that goes wrong.
+// Bodies, clothes and most motion: Microsoft Rocketbox (MIT). Getting up again: CMU motion capture.
+import * as THREE from 'three';
+import { rng } from './world.js';
+import { patch } from './scenery.js';
+import { Ragdoll } from './ragdoll.js';
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrapA = a => Math.atan2(Math.sin(a), Math.cos(a)), V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0);
+const bytes = s => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; };
+const SHIRT = [null, null, [.92, .86, .70], [.55, .68, .80], [.80, .42, .30], [.86, .66, .28], [.42, .58, .50], [.62, .50, .66], [.88, .88, .86], [.46, .52, .72]];
+const WATCH = ['idle1', 'idle2', 'photo', 'wave', 'cheer2', 'clap', 'cheer1', 'cheer3'], q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), v1 = V(), E0 = new THREE.Euler();
+
+export class People {
+  constructor(scn, world, data, n, tex) {
+    this.w = world; this.scn = scn; this.list = []; this.events = []; const r = rng(91); this.par = data.par; this.hip = data.hip; this.clips = {}; for (const [k, c] of Object.entries(data.clips)) this.clips[k] = { ...c, q: new Int16Array(bytes(c.q)), p: new Int16Array(bytes(c.p)), len: (c.n - 1) / c.fps };
+    this.av = data.av.map((a, i) => ({ P: a.P, f: a.f, lod: a.l.map(k => { const x = new Int16Array(bytes(k.x)), p = new Float32Array(x.length); for (let j = 0; j < x.length; j++) p[j] = x[j] / 8000; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(bytes(k.N)), 3, true)); g.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(bytes(k.u)), 2, true)); g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint8Array(bytes(k.si)), 4)); { const b = new Uint8Array(bytes(k.sw)), f = new Float32Array(b.length); for (let j = 0; j < b.length; j += 4) { const t = b[j] + b[j + 1] + b[j + 2] + b[j + 3] || 1; for (let q = 0; q < 4; q++) f[j + q] = b[j + q] / t; } g.setAttribute('skinWeight', new THREE.BufferAttribute(f, 4)); } g.setIndex(new THREE.BufferAttribute(new Uint16Array(bytes(k.f)), 1)); return g; }), mats: {}, i, tex: tex?.[i] }));
+    const S = this.spots(r, n); S.forEach((s, j) => {
+      const A = this.av[(j * 7 + Math.floor(r() * 3)) % this.av.length], bones = A.P.map((p, i) => { const b = new THREE.Bone(), q = data.par[i]; b.position.set(...p.map((v, k) => v - (q < 0 ? 0 : A.P[q][k]))); return b; }); bones.forEach((b, i) => data.par[i] >= 0 && bones[data.par[i]].add(b)); const mat = this.material(A, Math.floor(r() * SHIRT.length)), g = new THREE.Group(); g.add(bones[0]); bones[0].updateMatrixWorld(true); const sk = new THREE.Skeleton(bones); const mesh = A.lod.map(ge => { const m = new THREE.SkinnedMesh(ge, mat); m.bind(sk, new THREE.Matrix4()); m.frustumCulled = false; m.receiveShadow = true; g.add(m); return m; }); scn.scene.add(g);
+      const sc = .94 + r() * .10, hx = r(); this.list.push({ ...s, A, g, mesh, bones, sc, hs: A.P[0][1] / data.hip * sc, hx, nerve: hx < .12 ? .12 + r() * .2 : .38 + r() * 1.1, style: WATCH[Math.floor(r() * WATCH.length)], runs: A.f ? 'runf' : r() < .22 ? 'run4' : r() < .5 ? 'run1' : 'run2', cur: Array.from({ length: 22 }, () => new THREE.Quaternion()), snap: Array.from({ length: 22 }, () => new THREE.Quaternion()), rp: V(), sp: V(), ph: r() * 9 });
+    });
+    this.reset();
+  }
+  material(A, t) { const key = SHIRT[t] ? t : 0; if (A.mats[key]) return A.mats[key]; const c = SHIRT[key], m = new THREE.MeshStandardMaterial({ map: A.tex?.map || null, normalMap: A.tex?.normal || null, roughness: .84, side: THREE.DoubleSide, alphaTest: .42 }); m.normalScale.set(1, 1); patch(m, s => { s.uniforms.uSh = { value: new THREE.Vector4(...(c || [1, 1, 1]), c ? 1 : 0) }; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uSh;').replace('#include <map_fragment>', '#include <map_fragment>\n#ifdef USE_MAP\n{ float sh=smoothstep(.70,.76,diffuseColor.a)*(1.-smoothstep(.86,.95,diffuseColor.a))*uSh.w; float l=dot(diffuseColor.rgb,vec3(.3,.6,.1)); diffuseColor.rgb=mix(diffuseColor.rgb,mix(.18+.82*sqrt(l),l*1.6,.35)*uSh.rgb*.72,sh); }\n#endif').replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\ndiffuseColor.a=1.;'); }, 'people2'); return A.mats[key] = m; }
+  // where people stand: outside the corners, on the verge of the straights, and some of them in the road
+  spots(r, n) {
+    const w = this.w, out = [], put = (s, lat) => { const i = ((Math.round(s) % w.N) + w.N) % w.N, p = w.road[i], t = w.dir[i], x = p[0] + t[1] * lat, z = p[1] - t[0] * lat; if (Math.abs(lat) > 6 && w.roadDist(x, z) < 5.4) return; for (const o of w.near(x - 1, z - 1, x + 1, z + 1)) if (Math.hypot(o.x - x, o.z - z) < o.r + .5) return; if (out.some(q => Math.hypot(q.x0 - x, q.z0 - z) < .85)) return; out.push({ s0: i, lat0: lat, x0: x, z0: z }); };
+    const group = (s, lat, k, road) => { for (let i = 0; i < k; i++) put(s + (r() - .5) * 7, lat + (r() - .5) * (road ? 3.6 : 2.4)); };
+    const c = w.corners, by = q => c.find(v => v.clip === q), full = n > 24, k = n > 50 ? .8 : full ? .6 : .34, G = (s, lat, m, road) => group(s, lat, Math.max(1, Math.round(m * k)), road);
+    group(12, 7.2, 3); group(15, -7.0, full ? 4 : 2); G(w.N - 16, 7.4, 3);
+    for (const v of c) { const o = v.deg > 0 ? -1 : 1, sharp = v.R < 35; if (v.clip === 'mlsl') continue; G(v.s + (v.end - v.s) * .62, o * 7.6, sharp ? 4 : 2); if (sharp || v.clip === 'mll') G(v.s - 16, -o * 5.4, 2, true); }
+    G(by('f40ml').end + 40, -2.4, 3, true); G(by('mll').end + 55, -1.0, 4, true); G(by('mlnice').end + 50, -3.0, 3, true); G(by('fmll').end + 80, -.4, 4, true); G(by('ml3').end + 60, 1.6, 3, true); G(by('ml5').end + 62, -1.4, 4, true); G(w.jumps[0] - 26, 6.6, 3); G(w.jumps[1] - 22, -6.8, 3); G(by('mlsl').s - 60, -2.2, 3, true); G(by('fmr2').end + 40, .8, 3, true); G(by('ml2').end + 70, -2.0, 4, true);
+    return out;
+  }
+  reset() { for (const p of this.list) { p.x = p.x0; p.z = p.z0; p.v = 0; p.mode = 'idle'; p.t = 0; const i = p.s0, t = this.w.dir[i], q = this.w.road[i]; p.yaw = Math.atan2(q[0] - p.x - t[0] * 9, q[1] - p.z - t[1] * 9); p.look = 0; p.fade = 1; p.mood = 'angry1'; p.first = true; this.play(p, p.A.f ? 'idlef' : 'idle1', 0); p.ct = p.ph; } this.events.length = 0; }
+  play(p, clip, fade = .25, rate = 1, t0 = 0, loop = true) { if (p.clip === clip && loop && fade) { p.rate = rate; return; } for (let i = 0; i < 22; i++) p.snap[i].copy(p.cur[i]); p.sp.copy(p.rp); p.clip = clip; p.ct = t0; p.rate = rate; p.loop = loop; p.fade = fade ? 0 : 1; p.fT = fade || 1; }
+
+  // which way is out: + left of the car's path, - right of it. The offset is measured from where the car will be when it gets here.
+  offset(p, F, sp, vx, vz, ds, lc, lv) { const rx = p.x - F.p[0], rz = p.z - F.p[2], along = rx * vx + rz * vz, t = Math.max(0, along) / Math.max(sp, 3), side = rx * vz - rz * vx, road = this.w.lateral(p.x, p.z) - (lc + clamp(lv * Math.min(t, .6), -3, 3)), k = clamp((along - 14) / 26, 0, 1); return Math.abs(lc) > 8 || this.w.lateral(p.x, p.z) > 90 ? side : side * (1 - k) + road * k; }
+
+  update(dt, car, hint, cam) {
+    if (!dt) return; const w = this.w, F = car.frame, N = w.N, sp = Math.hypot(F.v[0], F.v[2]), vx = sp > .5 ? F.v[0] / sp : F.fwd[0], vz = sp > .5 ? F.v[2] / sp : F.fwd[2], lc = w.lateral(F.p[0], F.p[2]), T0 = w.dir[((hint % N) + N) % N], lv = F.v[0] * T0[1] - F.v[2] * T0[0], cb = this.cb ??= { p: V(), L: V(), U: V(), F: V(), v: V() }; cb.p.set(...F.p); cb.L.set(...F.left); cb.U.set(...F.up); cb.F.set(...F.fwd); cb.v.set(...F.v);
+    for (const p of this.list) {
+      const dc = Math.hypot(p.x - cam.x, p.z - cam.z), rx = p.x - F.p[0], rz = p.z - F.p[2], d = Math.hypot(rx, rz), rag = p.mode === 'rag'; p.g.visible = dc < 200; if (dc > 215 && (p.mode === 'idle' || p.mode === 'fan')) continue; p.t += dt; p.first = false;
+      if (rag) { this.ragStep(p, dt, d < 14 ? cb : null, d, sp); this.show(p, dc); continue; }
+      let ds = p.s0 - hint; if (ds > N / 2) ds -= N; if (ds < -N / 2) ds += N; const along = rx * vx + rz * vz, coming = sp > 2 && along > -1.5, tta = coming ? Math.max(0, (d < 26 ? along : Math.min(Math.max(ds, 0), 200)) - 2.1) / sp : 99, off = this.offset(p, F, sp, vx, vz, ds, lc, lv), lat = w.lateral(p.x, p.z), clear = 2.5 + Math.min(1.1, sp * .03), toCar = Math.atan2(-rx, -rz), busy = p.mode === 'up';
+      // ---- touched
+      { const a = rx * F.left[0] + rz * F.left[2], b = rx * F.fwd[0] + rz * F.fwd[2], hy = F.p[1] - w.height(p.x, p.z); if (Math.abs(a) < 1.12 && b > -2.25 && b < 2.35 && hy < 1.55) { const v = (F.v[0] - p.v * Math.sin(p.yaw)) * (rx / (d || 1)) + (F.v[2] - p.v * Math.cos(p.yaw)) * (rz / (d || 1)); if (sp > 3 && (v > 1.2 || sp > 7)) { this.hit(p, F, sp, a, b); this.show(p, dc); continue; } const s = Math.sign(a || 1), k = 1.13 - Math.abs(a); p.x += F.left[0] * s * k; p.z += F.left[2] * s * k; if (sp > 1 && !busy) { p.mode = 'run'; p.t = 0; p.sg = s; p.want = Math.atan2(F.left[0] * s, F.left[2] * s); } } }
+      if (!busy && coming && d < 95) {
+        const threat = Math.abs(off) < clear && tta < 6; if (p.mode !== 'run' && threat && tta < p.nerve + Math.max(0, clear - Math.abs(off)) * .10) {
+          p.sg = Math.abs(off) > .5 ? Math.sign(off) : Math.abs(lv) > 1.2 ? -Math.sign(lv) : Math.abs(lat) > .6 && Math.abs(lat) < 90 ? Math.sign(lat) : p.hx < .5 ? 1 : -1; p.t = 0; p.mode = 'run'; this.events.push({ type: 'run', d, p });
+        }
+        if (p.mode === 'run') { if (Math.abs(off) > .8 && Math.sign(off) !== p.sg) p.sg = Math.sign(off); } // never across the bonnet
+      }
+      let face = null, v = 0, turn = 4;
+      switch (p.mode) {
+        case 'run': { const T = w.dir[p.s0], k = clamp((along - 14) / 26, 0, 1), ax = T[1] * k + vz * (1 - k), az = -T[0] * k - vx * (1 - k), ln = Math.hypot(ax, az) || 1; if (coming) p.want = Math.atan2(ax / ln * p.sg - vx * -.25, az / ln * p.sg + vz * .25); face = p.want ?? p.yaw; turn = 13; v = coming ? clamp(clear / Math.max(.3, tta), 5.2, 7) : 3.4; if ((Math.abs(off) > clear + 1.3 && p.t > .45) || (!coming && p.t > .8) || p.t > 4) { p.mode = 'look'; p.t = 0; p.mood = p.hx < .22 ? 'laugh' : p.hx < .34 ? 'cheer2' : p.hx < .68 ? 'angry2' : 'angry1'; } break; }
+        case 'up': { const c = this.clips[p.clip]; p.v = 0; if (p.ct >= c.len - .3) { const R = this.sample(p.clip, p.ct, p); p.x = p.rp.x; p.z = p.rp.z; p.yaw += c.ey; p.mode = 'fan'; p.t = 0; this.play(p, p.mood = p.hx < .5 ? 'angry2' : 'angry1', .5); p.until = 9; } break; }
+        case 'look': face = toCar; turn = 6; if (p.t > .5) { p.mode = 'fan'; p.t = 0; p.until = 5 + p.hx * 4; } break;
+        case 'fan': face = toCar; turn = 5; if (p.t > (p.until || 5) && d > 45) { p.mode = 'back'; p.t = 0; } break;
+        case 'back': { const hx = p.x0 - p.x, hz = p.z0 - p.z; if (Math.hypot(hx, hz) < .5 || dc > 180) { if (dc > 180) { p.x = p.x0; p.z = p.z0; } p.mode = 'idle'; } else { face = Math.atan2(hx, hz); v = 1.25; turn = 5; } break; }
+        default: if (d < 85 && Math.abs(wrapA(toCar - p.yaw)) > .5) face = toCar; turn = 3;
+      }
+      if (face !== null) p.yaw += wrapA(face - p.yaw) * (1 - Math.exp(-dt * turn)); if (p.mode !== 'up') { p.v += clamp(v - p.v, -dt * 16, dt * 15); if (p.mode === 'run' && face !== null) p.v *= 1 - .7 * dt * 10 * Math.min(1, Math.abs(wrapA(face - p.yaw)) / 1.5); }
+      p.x += Math.sin(p.yaw) * p.v * dt; p.z += Math.cos(p.yaw) * p.v * dt; if (p.v > .5) for (const o of w.near(p.x - .5, p.z - .5, p.x + .5, p.z + .5)) { if (o.gone || o.type !== 't') continue; const ox = p.x - o.x, oz = p.z - o.z, l = Math.hypot(ox, oz), m = o.r + .30; if (l < m && l > .01) { p.x += ox / l * (m - l); p.z += oz / l * (m - l); } }
+      if (p.mode !== 'up') { if (p.v > 2.2) { const c = this.clips[p.runs]; this.play(p, p.runs, .16, clamp(p.v / c.v, .8, 1.7), .1 + p.hx * .3); } else if (p.v > .35) this.play(p, 'walk', .2, clamp(p.v / 1.01, .6, 1.8)); else if (p.mode === 'fan' || p.mode === 'look') this.play(p, p.mood, .3, 1, p.hx * 2); else this.play(p, d < 75 ? (p.A.f ? (p.style === 'idle1' ? 'idlef' : p.style === 'cheer1' ? 'cheerf' : p.style) : p.style) : p.A.f ? 'idlef' : p.style === 'photo' ? 'photo' : 'idle1', .4, 1, p.ph % 2); }
+      p.look += ((d < 90 && p.v < 2 && !busy ? clamp(wrapA(toCar - p.yaw), -1.1, 1.1) : 0) - p.look) * Math.min(1, dt * 6); this.animate(p, dt); this.show(p, dc);
+    }
+  }
+  sample(clip, t, p) { const c = this.clips[clip], L = c.len; if (p.loop) t = ((t % L) + L) % L; else t = clamp(t, 0, L - .001); const f = t * c.fps, i = Math.floor(f), j = Math.min(c.n - 1, i + 1), u = f - i, q = c.q, a = i * 88, b = j * 88; for (let k = 0; k < 22; k++) { const o = p.cur[k], m = k * 4; o.set(q[a + m] + (q[b + m] - q[a + m]) * u, q[a + m + 1] + (q[b + m + 1] - q[a + m + 1]) * u, q[a + m + 2] + (q[b + m + 2] - q[a + m + 2]) * u, q[a + m + 3] + (q[b + m + 3] - q[a + m + 3]) * u).normalize(); }
+    const P = c.p, x = (P[i * 3] + (P[j * 3] - P[i * 3]) * u) / 4000, y = (P[i * 3 + 1] + (P[j * 3 + 1] - P[i * 3 + 1]) * u) / 4000, z = (P[i * 3 + 2] + (P[j * 3 + 2] - P[i * 3 + 2]) * u) / 4000, up = p.mode === 'up', k = p.v > .35 && !up ? 0 : 1, s = Math.sin(p.yaw), co = Math.cos(p.yaw), X = x * k * p.hs, Z = z * k * p.hs; p.rp.set(p.x + X * co + Z * s, this.w.height(p.x + X * co + Z * s, p.z - X * s + Z * co) + y * p.hs, p.z - X * s + Z * co); p.cur[0].premultiply(q1.setFromAxisAngle(UP, p.yaw)); }
+  animate(p, dt) { p.ct += dt * p.rate; if (!p.g.visible) return; this.sample(p.clip, p.ct, p); if (Math.abs(p.look) > .01) { p.cur[4].premultiply(q1.setFromAxisAngle(UP, p.look * .4)); p.cur[5].premultiply(q1.setFromAxisAngle(UP, p.look * .5)); } if (p.fade < 1) { p.fade = Math.min(1, p.fade + dt / p.fT); const k = p.fade * p.fade * (3 - 2 * p.fade); for (let i = 0; i < 22; i++) { q2.copy(p.snap[i]); p.cur[i].copy(q2.slerp(p.cur[i], k)); } if (p.fadeRoot) p.rp.lerpVectors(p.sp, p.rp, k); if (p.fade >= 1) p.fadeRoot = false; } }
+  show(p, dc) { if (!p.g.visible) return; const near = dc < 26; p.mesh[0].visible = near; p.mesh[1].visible = !near; p.mesh[0].castShadow = near; p.mesh[1].castShadow = !near && dc < 70; const B = p.bones; for (let i = 0; i < 22; i++) B[i].quaternion.copy(p.cur[i]); B[0].position.copy(p.rp); B[0].scale.setScalar(p.sc); }
+
+  // bodies in the air, for motion blur: where they are and how far they went since the last picture
+  movers(P, D, cam) { const L = this.list.filter(p => p.mode === 'rag' || p.mode === 'run').map(p => [p.rp.distanceToSquared(cam), p]).sort((a, b) => a[0] - b[0]).slice(0, 6); for (let i = 0; i < 6; i++) { const p = L[i]?.[1]; if (!p) { P[i].set(0, -1e4, 0, 0); D[i].set(0, 0, 0); continue; } P[i].set(p.rp.x, p.rp.y + .12, p.rp.z, p.mode === 'rag' ? 1.1 : .85); D[i].copy(p.rp).sub(p.last ?? p.rp); if (D[i].lengthSq() > 4) D[i].set(0, 0, 0); } for (const p of this.list) if (p.g.visible) (p.last ??= p.rp.clone()).copy(p.rp); }
+
+  // ---------------------------------------------------------------- hit by the car
+  points(p) { const B = p.bones; p.g.visible = true; this.sample(p.clip, p.ct, p); this.show(p, 0); B[0].updateMatrixWorld(true); const g = i => V().setFromMatrixPosition(B[i].matrixWorld), out = p.doll.rest.map((r, k) => { const own = [0, 4, 5, 7, 8, 9, 11, 12, 13, 14, 15, 16, 16, 18, 19, 20, 20][k], P = p.A.P[own]; return V(r.x - P[0], r.y - P[1], r.z - P[2]).applyMatrix4(B[own].matrixWorld); }); return out; }
+  hit(p, F, sp, a, b) {
+    p.doll ??= new Ragdoll(p.A.P, p.sc); const D = p.doll; D.start(this.points(p), V(Math.sin(p.yaw) * p.v, 0, Math.cos(p.yaw) * p.v)); const cv = V(F.v[0], 0, F.v[2]), R = Math.random, front = b > 1.2, side = V(F.left[0], 0, F.left[2]).multiplyScalar(Math.sign(a || 1)); D.launch(cv.clone().multiplyScalar(front ? .62 + R() * .22 : .3).addScaledVector(side, 1.2 + sp * (.05 + R() * .10)), Math.min(13, 2.2 + sp * (.16 + R() * .16)), (front ? 1 : .4) * (1.5 + sp * (.10 + R() * .14)), V(-cv.z, (R() - .5) * sp * .8, cv.x).normalize().multiplyScalar(-1)); p.mode = 'rag'; p.t = 0; p.v = 0; p.air = true; this.events.push({ type: 'hit', d: 0, p, v: sp }); this.ragShow(p);
+  }
+  ragShow(p) { const D = p.doll.pose(), par = this.par; for (let i = 0; i < 22; i++) p.cur[i].copy(par[i] < 0 ? D.G[i] : q1.copy(D.G[par[i]]).invert().multiply(D.G[i])); p.rp.copy(D.root); p.x = p.rp.x; p.z = p.rp.z; }
+  ragStep(p, dt, cb, d, sp) {
+    const D = p.doll, th = D.step(dt, this.w, cb); if (th > 3) { this.events.push({ type: 'thud', d, p, v: th }); if (this.scn.dust && th > 4) for (let k = 0; k < 5; k++) this.scn.dust(D.x[0].x, this.w.height(D.x[0].x, D.x[0].z), D.x[0].z, 0, 0, .35, false); } this.ragShow(p);
+    if ((D.still > .5 || p.t > 7) && p.t > 1.2 && (d > 4.5 || sp < 2) && D.speed < 2.5) { // face up or face down: two different ways of getting up
+      const X = D.x, up = V().subVectors(X[1], X[0]), l = V().subVectors(X[3], X[6]), f = l.cross(up), clip = f.y < 0 ? 'upF' : 'upB', c = this.clips[clip]; p.yaw = Math.atan2(up.x, up.z); p.mode = 'up'; p.t = 0; const s = Math.sin(p.yaw), co = Math.cos(p.yaw), x0 = c.p[0] / 4000 * p.hs, z0 = c.p[2] / 4000 * p.hs; p.x = p.rp.x - (x0 * co + z0 * s); p.z = p.rp.z - (-x0 * s + z0 * co); this.play(p, clip, .55, 1.25 + p.hx * .3, 0, false); p.fadeRoot = true; }
+  }
+}

@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Samir Simulator</title>
+<meta name="claude:search" content="A 3D browser rally comedy: drive a 3 km dusty dirt stage while a co-driver reads the notes and complains about your driving. The score is his anxiety instead of a time. Spectators run for it, or fly, and a button tells him to shut up.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:ital,wght@0,500;0,600;0,700;0,800;1,700;1,800&display=swap">
+<style>
+:root{color-scheme:dark;--bone:#f0ece2;--ink:#14171a;--red:#d62d1f;--dim:#a9aca8;--pane:#0d1012d9}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#1a2023;color:var(--bone);font:500 17px/1.35 "Saira Condensed","Arial Narrow",Arial,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas#view{position:fixed;inset:0;width:100%;height:100%;display:block;outline:0}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;min-height:44px}
+button:focus-visible,input:focus-visible{outline:3px solid var(--bone);outline-offset:2px}
+[hidden]{display:none!important}
+.num{font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+#menu{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;gap:18px;padding:clamp(18px,4vw,52px);padding-bottom:max(clamp(18px,4vw,44px),env(safe-area-inset-bottom));background:linear-gradient(to right,#0b0e10c0 0,#0b0e1070 38%,#0b0e1000 66%),linear-gradient(to top,#0b0e10e8 0,#0b0e1090 34%,#0b0e1000 70%);z-index:5;overflow-y:auto}
+#menu.load{background:#101416}
+#menu h1{font-style:italic;font-weight:800;font-size:clamp(50px,9vw,100px);line-height:.88;margin:0}
+#lead{margin:0;max-width:58ch;font-size:19px}
+.pick{display:flex;flex-wrap:wrap;gap:12px 34px}
+.set{border:0;margin:0;padding:0}.set legend{font-size:16px;font-weight:600;color:var(--dim);padding:0 0 5px}
+.opts{display:flex;flex-wrap:wrap;gap:6px}
+.opts button{background:#ffffff1f;padding:7px 15px;font-weight:700;font-size:19px;text-align:left;line-height:1.1}
+.opts button small{display:block;font-size:15px;font-weight:500;color:#d6d4cd}
+.opts button:hover{background:#ffffff33}.opts button[aria-pressed=true]{background:var(--bone);color:var(--ink)}.opts button[aria-pressed=true] small{color:#4c4f50}
+.go{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.big{background:var(--red);color:#fff;font-weight:700;font-size:24px;padding:10px 30px;min-height:58px}
+.big.alt{background:var(--bone);color:var(--ink)}.big:hover{filter:brightness(1.1)}
+#load{width:min(420px,100%)}#load i{display:block;height:4px;background:var(--red);transform-origin:0 0;transform:scaleX(.01)}#load p{margin:8px 0 0}
+#keys{display:flex;flex-wrap:wrap;gap:5px 20px;margin:0;padding:0;list-style:none;font-size:16px}
+#keys b{font-weight:700;background:#ffffff26;padding:1px 8px;margin-right:6px}
+#credits{font-size:15px;color:var(--dim);max-width:100ch}#credits summary{cursor:pointer;min-height:28px}#credits p{margin:4px 0 0;line-height:1.4}
+
+#hud{position:fixed;inset:0;pointer-events:none;color:#fff;text-shadow:0 1px 4px #000c}
+#dash{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:max(10px,env(safe-area-inset-bottom));width:236px;height:236px}#dial{width:100%;height:100%;display:block}
+#anx{--a:.18;position:absolute;left:max(22px,env(safe-area-inset-left));top:14px;display:flex;gap:12px;align-items:flex-start}#anx small{display:block;font-size:17px;font-weight:600;line-height:1}#face{width:86px;height:94px;filter:drop-shadow(0 2px 5px #0009)}#clock{font-size:50px;font-weight:800;font-style:italic;line-height:1}
+#bar2{width:190px;height:9px;background:#000a}#bar2 i{display:block;height:100%;transform-origin:0 0;transform:scaleX(var(--a));background:#7fbf4a;transition:transform .2s}#anx.mid #bar2 i{background:#f0a52a}#anx.hi #bar2 i{background:#ff3b28}#anx.hi #face{animation:shake .12s infinite alternate}#anx.mid #face{animation:shake .5s infinite alternate}@keyframes shake{from{transform:translate(-1.5px,1px) rotate(-2deg)}to{transform:translate(1.5px,-1px) rotate(2deg)}}
+#pro{width:190px;height:3px;background:#0008;margin-top:5px}#pro i{display:block;height:100%;background:#fff;transform-origin:0 0;transform:scaleX(0)}#best{font-size:16px;font-weight:600;margin-top:3px}
+#bShut{position:fixed;left:max(22px,env(safe-area-inset-left));top:134px;z-index:3;background:var(--red);color:#fff;text-align:left;padding:8px 46px 9px 16px;line-height:1.05;transition:transform .08s}#bShut b{display:block;font-size:29px;font-weight:800;font-style:italic}#bShut span{font-size:17px;font-weight:600}#bShut kbd{position:absolute;right:10px;top:10px;font:700 17px "Saira Condensed",sans-serif;background:#0003;padding:1px 8px}#bShut:hover{filter:brightness(1.12)}#bShut:active{transform:scale(.95)}
+#bShut.hit{animation:punch .5s cubic-bezier(.2,1.6,.4,1)}@keyframes punch{0%{transform:scale(.82);background:#fff;color:var(--red)}22%{transform:scale(1.22) rotate(-3deg);background:#ffd23a;color:#14171a}45%{transform:scale(1.10) rotate(2deg)}100%{transform:none}}
+#bShut i{position:absolute;left:0;right:0;bottom:0;height:6px;background:#ffd23a;transform-origin:0 0;transform:scaleX(0)}#bShut.sulk{background:#5d1510}#bShut.sulk i{animation:drain var(--s,7s) linear forwards}@keyframes drain{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+#yell{position:fixed;left:50%;top:34%;z-index:3;width:min(92vw,1000px);transform:translate(-50%,-50%);text-align:center;pointer-events:none;opacity:0;color:#ffd23a;font-size:clamp(46px,8.4vw,120px);font-weight:800;font-style:italic;line-height:.92;text-wrap:balance;-webkit-text-stroke:3px #14171a;paint-order:stroke fill;text-shadow:0 6px 0 #14171a,0 10px 30px #000a}#yell.on{animation:yell 1.5s ease-out}@keyframes yell{0%{opacity:0;transform:translate(-50%,-50%) scale(.4) rotate(-6deg)}10%{opacity:1;transform:translate(-50%,-50%) scale(1.12) rotate(-3deg)}18%{transform:translate(-50%,-50%) scale(1) rotate(-4deg)}75%{opacity:1;transform:translate(-50%,-50%) scale(1.02) rotate(-4deg)}100%{opacity:0;transform:translate(-50%,-60%) scale(1.05) rotate(-4deg)}}
+@media(prefers-reduced-motion:reduce){#yell.on{opacity:1}#bShut.sulk i{transform:scaleX(1)}}
+#end{position:fixed;right:max(18px,env(safe-area-inset-right));top:18px;z-index:4;background:#0d1012e0;display:flex;gap:16px;align-items:flex-start;padding:16px 20px 18px;width:min(370px,94vw);max-height:calc(100% - 262px);overflow-y:auto}#end svg{width:74px;flex:none}#end p{margin:0;font-size:17px;font-weight:600}#endN{font-size:68px;font-weight:800;font-style:italic;line-height:.95}#end #endV{font-size:21px;font-weight:700;line-height:1.15;margin:2px 0 7px;text-wrap:balance}#endL{list-style:none;margin:0 0 6px;padding:0;font-size:17px;line-height:1.28}#endL b{display:inline-block;min-width:24px}#end #endB{color:#f3b45a;margin-bottom:8px}#end #endB:empty{display:none}#end .big{font-size:20px;min-height:46px;padding:6px 20px}
+#note{position:absolute;left:50%;top:16px;transform:translateX(-50%);display:flex;gap:6px;align-items:flex-start}
+#note div{background:var(--pane);display:flex;align-items:center;gap:9px;padding:6px 15px 6px 9px;height:68px;border-bottom:5px solid var(--c)}#note div+div{height:50px;opacity:.88;border-bottom-width:4px}
+#note svg{height:100%;width:auto}#note b{display:block;font-size:34px;font-weight:800;line-height:1}#note div+div b{font-size:23px}#note small{display:block;font-size:16px;font-weight:600;color:#d3d4cf;line-height:1}
+#msg{position:absolute;left:50%;top:25%;transform:translateX(-50%);font-size:32px;font-weight:800;font-style:italic;text-align:center;opacity:0;transition:opacity .25s;max-width:92vw}#msg.huge{font-size:108px;line-height:1}#msg.show{opacity:1}
+#dmg{position:absolute;left:max(24px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));width:62px;filter:drop-shadow(0 1px 3px #000b)}#dmg [data-p]{fill:#f0ece2c9;stroke:#14171a;stroke-width:1.2;transition:fill .3s}#dmg .d1{fill:#eab43a}#dmg .d2{fill:#ea5a2a}#dmg .d3{fill:#14171a80;stroke:#ff5a45;stroke-dasharray:3 2}
+#slow{position:absolute;left:50%;bottom:148px;transform:translateX(-50%);font-size:23px;font-weight:700}
+#bar{position:fixed;left:50%;transform:translateX(-50%);bottom:max(12px,env(safe-area-inset-bottom));display:flex;gap:2px;z-index:3;transition:opacity .4s}
+#bar button{white-space:nowrap;background:var(--pane);padding:0 13px;font-weight:600;font-size:16px}#bar button:hover{background:#2a2f33}#bar button[aria-pressed=true]{background:var(--bone);color:var(--ink)}
+body.idle #bar:not(:focus-within){opacity:.0}
+#lab{position:fixed;right:max(12px,env(safe-area-inset-right));top:12px;width:280px;max-height:calc(100% - 268px);overflow-y:auto;background:#0d1012ee;padding:14px 16px 16px;z-index:3;touch-action:pan-y}
+#lab h2{font-size:26px;font-weight:800;font-style:italic;margin:0 0 6px;line-height:1.05}
+#lab label{display:block;font-weight:600}#lab input[type=range]{width:100%;height:30px;accent-color:var(--red);margin:0}
+#tests{display:grid;margin:6px 0 8px;border-top:1px solid #ffffff2b}#tests button{text-align:left;border-bottom:1px solid #ffffff2b;font-weight:600;font-size:18px;padding:0 4px;min-height:36px}#tests button:hover{background:#ffffff1f}#tests button[aria-current=true]{color:#ff7a68}
+@media(pointer:coarse){#tests button{min-height:44px}}
+#lab .chk{display:flex;align-items:center;gap:8px;min-height:36px}#lab .chk input{width:20px;height:20px;accent-color:var(--red)}
+#lab .back{background:var(--bone);color:var(--ink);width:100%;font-weight:700;margin-top:8px}
+#rep{position:fixed;left:50%;bottom:72px;transform:translateX(-50%);background:var(--pane);display:flex;gap:22px;padding:10px 20px;z-index:2;white-space:nowrap}#rep div{font-size:16px;color:#d3d4cf;font-weight:600}#rep b{display:block;font-size:30px;font-weight:800;color:#fff;line-height:1}
+#touch{position:fixed;inset:auto 0 0;display:flex;justify-content:space-between;padding:0 14px max(104px,env(safe-area-inset-bottom));pointer-events:none;z-index:2}#touch div{display:flex;gap:10px;align-items:end}#touch button{pointer-events:auto;width:68px;height:68px;background:#0d101299;font-weight:700;border-radius:50%;touch-action:none}#touch button.on{background:var(--red)}
+@media(max-width:760px){#keys{display:none}#menu{gap:13px}#lead{font-size:17px}.opts button{font-size:17px;padding:6px 11px}.pick{gap:10px 20px}.big{font-size:20px;padding:8px 20px;min-height:52px}#bar{bottom:auto;top:max(0px,env(safe-area-inset-top));left:0;right:0;transform:none;gap:1px}#bar button{flex:auto;padding:0 3px;font-size:15px}body.idle #bar{opacity:1!important}#anx{top:50px;left:10px;gap:7px}#anx small{font-size:14px}#face{width:50px;height:55px}#clock{font-size:30px}#best{font-size:13px}#bar2,#pro{width:104px}#bShut{top:130px;left:10px;padding:5px 14px 6px 11px}#bShut kbd{display:none}#bShut b{font-size:22px}#bShut span{font-size:14px}#end{top:190px;right:8px;width:min(214px,54vw);max-height:none;padding:10px 12px;gap:0}#end svg{display:none}#endN{font-size:46px}#end p{font-size:14px}#end #endV{font-size:16px}#endL{font-size:14px;line-height:1.2}#end .big{font-size:17px;min-height:44px;padding:4px 14px}#note{top:52px;left:auto;right:12px;transform:none}#note div{height:54px;padding:4px 10px 4px 6px}#note b{font-size:27px}#note div+div{height:42px}#dash{bottom:4px;right:6px;width:158px;height:158px}#dmg{bottom:10px;left:14px;width:40px}#lab{top:52px;right:8px;max-height:calc(100% - 130px)}#rep{left:8px;right:8px;transform:none;bottom:auto;top:120px;gap:10px;padding:8px 12px;justify-content:space-between;white-space:normal}#rep div{font-size:14px;line-height:1.1}#rep b{font-size:24px}#slow{bottom:200px}#msg{font-size:24px;top:30%}#msg.huge{font-size:80px}}
+@media(max-height:480px){#keys,#lead{display:none}#menu{gap:9px;padding-block:12px}#menu h1{font-size:40px}#bar{bottom:auto;top:0;left:auto;right:0;transform:none}body.idle #bar{opacity:1!important}#rep{bottom:auto;top:52px}#anx{top:6px;left:10px}#anx small{font-size:14px}#face{width:50px;height:55px}#clock{font-size:30px}#bar2,#pro{width:104px}#bShut{top:78px;left:10px;padding:5px 14px 6px 11px;min-height:0}#bShut kbd{display:none}#bShut b{font-size:22px}#bShut span{font-size:14px}#end{top:50px;right:8px;width:250px;max-height:calc(100% - 58px);padding:8px 12px;gap:0}#end svg{display:none}#endN{font-size:42px}#end p{font-size:14px}#end #endV{font-size:16px;margin-bottom:3px}#endL{font-size:14px;line-height:1.15}#end .big{font-size:17px;min-height:44px;padding:4px 14px}body.done #dash{display:none}#best{display:none}#note{top:50px}#touch{padding-bottom:14px}#touch div:first-child{margin-left:76px}#touch div:last-child{margin-right:240px}#slow{bottom:10px}#lab{top:50px;max-height:calc(100% - 60px)}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js"}}</script>
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="Driving view"></canvas>
+<section id="menu" class="load">
+  <h1>Samir Simulator</h1>
+  <p id="lead">3 km of hot dirt road. He reads the notes, you turn the wheel. There is no clock: you are scored on how anxious your co-driver gets, and lower is better.</p>
+  <div id="load" role="status"><i></i><p id="loadT">Loading</p></div>
+  <div class="pick" id="pick" hidden>
+    <fieldset class="set"><legend>Car</legend><div class="opts" id="oCar"><button data-v="rally1">Tarn R1<small>Modern four-wheel-drive hatch</small></button><button data-v="groupb">Volund B5 Turbo<small>Eighties five-cylinder brute</small></button></div></fieldset>
+    <fieldset class="set"><legend>Weather</legend><div class="opts" id="oWx"><button data-v="clear">Midday heat</button><button data-v="evening">Evening</button><button data-v="rain">Monsoon</button></div></fieldset>
+    <fieldset class="set"><legend>Graphics</legend><div class="opts" id="oQ"><button data-v="0">Low</button><button data-v="1">Medium</button><button data-v="2">High</button></div></fieldset>
+  </div>
+  <div class="go" id="go" hidden><button class="big" id="goStage">Drive the stage</button><button class="big alt" id="goLab">Crash lab</button></div>
+  <ul id="keys"><li><b>W A S D</b>drive</li><li><b>Space</b>handbrake</li><li><b>F</b>shut up</li><li><b>Shift</b>look back</li><li><b>G</b>automatic or manual</li><li><b>Q E</b>gears in manual</li><li><b>C</b>camera</li><li><b>V</b>weather</li><li><b>R</b>repair</li><li><b>T</b>restart</li><li><b>X</b>slow motion</li><li><b>Gamepad</b>works too</li></ul>
+  <details id="credits"><summary>Credits</summary><p>Co-driver and driver voices: cut from the viral clip “Samir, you're breaking the car”. They belong to the people in it. This fan game is not connected with them. Cars, stage and physics are original; the cars and sponsors are invented. Skies: Poly Haven and ambientCG (CC0). Gravel road texture by Dim (CC BY 3.0). Ground and plant textures by Nobiax (CC0). Crew bodies based on the MakeHuman base mesh (CC0). Spectators and most of their movement: Microsoft Rocketbox avatars (MIT, © 2020 Microsoft). Getting up: mocap.cs.cmu.edu, created with funding from NSF EIA-0196217. Leaves and bark from ez-tree by dgreenheck (MIT). Engine recordings by CryHam (CC BY 4.0). Crash and gravel sounds by Halleck (CC BY 4.0). Rain by lebaston100, theplax and jimsim (CC BY 4.0). Turbo sound by CryHam after shimsewn (CC BY 4.0). Drawn with three.js (MIT). Textures and sounds were cropped, layered and re-coloured for this game.</p></details>
+</section>
+<div id="hud" hidden>
+  <div id="anx"><svg id="face" viewBox="8 6 84 92" aria-hidden="true"></svg><div><small>Co-driver anxiety</small><div id="clock" class="num">18%</div><div id="bar2"><i></i></div><div id="pro" aria-hidden="true"><i></i></div><div id="best"></div></div></div>
+  <div id="note" aria-live="off"></div>
+  <div id="msg" role="status"></div>
+  <svg id="dmg" viewBox="0 0 74 142" role="img" aria-label="Damage: each part of the car"><path data-p="bumperF" d="M12 14Q37 1 62 14L60 22Q37 13 14 22Z"/><path data-p="hood" d="M18 23Q37 16 56 23L57 46H17Z"/><path data-p="cabin" d="M17 49H57L53 60H21ZM21 63H53V94H21ZM21 97H53L56 106H18Z"/><path data-p="doorL" d="M11 50H15L18 60V92H11Z"/><path data-p="doorR" d="M63 50H59L56 60V92H63Z"/><path data-p="hatch" d="M18 109H56L55 122H19Z"/><path data-p="bumperR" d="M12 121L16 125H58L62 121V130Q37 140 12 130Z"/><rect data-p="wheel0" x="3" y="22" width="7" height="22"/><rect data-p="wheel1" x="64" y="22" width="7" height="22"/><rect data-p="wheel2" x="3" y="98" width="7" height="22"/><rect data-p="wheel3" x="64" y="98" width="7" height="22"/><circle data-p="engine" cx="37" cy="34" r="6"/></svg>
+  <div id="slow" hidden></div>
+  <div id="dash"><canvas id="dial" width="472" height="472" role="img" aria-label="Rev counter, gear and speed"></canvas></div>
+</div>
+<button id="bShut" hidden><b>Shut up!</b><span id="shutT">Don't tell me how to drive</span><kbd>F</kbd><i></i></button>
+<div id="yell" aria-hidden="true"></div>
+<section id="end" hidden aria-label="Result"><svg id="endF" viewBox="8 6 84 92" aria-hidden="true"></svg><div><p>Co-driver anxiety</p><div id="endN" class="num"></div><p id="endV"></p><ul id="endL"></ul><p id="endB"></p><button class="big" id="bAgain">Again, Samir</button></div></section>
+<nav id="bar" hidden aria-label="Controls"><button id="bRepair">Repair</button><button id="bCam">Camera</button><button id="bWx">Weather</button><button id="bSlow" aria-pressed="false">Slow</button><button id="bMute" aria-pressed="false">Mute</button><button id="bLab" aria-pressed="false">Crash lab</button><button id="bMenu">Menu</button></nav>
+<aside id="lab" hidden aria-label="Crash lab">
+  <h2>Crash lab</h2>
+  <label for="kmh">Impact speed <span id="kmhV" class="num">64</span> km/h</label><input type="range" id="kmh" min="20" max="180" step="2" value="64">
+  <div id="tests"></div>
+  <label class="chk"><input type="checkbox" id="autoSlow" checked>Slow motion at impact</label>
+  <button class="back" id="bStage">Back to the stage</button>
+</aside>
+<div id="rep" hidden aria-live="polite"></div>
+<div id="touch" hidden><div><button data-k="left" aria-label="Steer left">Left</button><button data-k="right" aria-label="Steer right">Right</button></div><div><button data-k="hand" aria-label="Handbrake">Hand</button><button data-k="down" aria-label="Brake">Brake</button><button data-k="up" aria-label="Accelerate">Gas</button></div></div>
+<script>addEventListener("error",e=>{if(!window.__rw){document.getElementById("loadT").textContent="The game did not load. Check the connection and reload the page."}},true)</script>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
